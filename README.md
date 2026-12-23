@@ -1,8 +1,8 @@
 FOREVER HORDE MARKET
 
-A polished Windows dashboard for WoW: Forever EU PvP Horde auction prices.
-It refreshes public prices hourly, saves price snapshots locally, and can use
-fresh local prices from a completed Forever Profiteer auction-house scan.
+A Windows dashboard for WoW: Forever EU PvP Horde auction prices. It refreshes
+public prices hourly, saves price snapshots locally, and can use fresh local
+prices from a completed Forever Profiteer auction-house scan.
 
 RUN THE APP
 Double-click ForeverHordeMarket.exe. No Python install is required.
@@ -38,8 +38,33 @@ If the game is installed elsewhere, choose More tools > Import Forever
 Profiteer scan file and select ForeverProfiteer.lua.
 
 Signals become more useful as the app collects hourly history. Sales/day is an
-estimate; no signal guarantees that an item will sell. Estimated margins assume
-resale at market value after the Horde Auction House's 5% cut and exclude deposits.
+estimate; no signal guarantees that an item will sell. The Buy target uses the
+lowest available reference from current market value, recent median history,
+and TSM average sale, then subtracts the configured auction cut and deposit and
+applies the target return you set. Configure available gold, per-item cap,
+deposit, auction cut, target ROI, and minimum profit under Tools & settings.
+The default target ROI is 20%; zero budget caps mean no cap is set.
+
+SEARCH AND WORKSPACE
+Use the category picker for all WoW item classes, including materials, weapons,
+armor, consumables, bags, gems, trade goods, recipes, quest items, and more. The
+type picker narrows into item subclasses; name, item ID, and type are searchable
+together. Overview, Buy, Sell, Watchlist, and Trades keep the main workspaces
+separate. Right-click or open Item details for buy-target inputs, data age,
+confidence, demand, rough listed-supply coverage, and budget-based stock limits.
+
+PROFIT TRACKING
+Watchlist alerts can default to the recommended Buy target. Stock tracking saves
+quantity and average cost so the sell planner can estimate after-fee proceeds.
+Confirmed WoW auction receipts are imported by the existing trade bridge. The
+trade page reports realized profit only for matched buy and sell quantities;
+unmatched sales and unsold stock are not counted as realized profit. Demand and
+sell-speed figures are estimates, and no target guarantees a sale or profit.
+Manual trade entries are treated as gross prices and apply your configured AH
+cut. WoW receipt sale amounts are used as recorded from the mailbox to avoid
+subtracting the cut twice. Deposit costs are not included in realized P/L unless
+they are reflected in the recorded receipt; the buy and sell planners use your
+configured typical deposit.
 
 Data by Umbral Market: https://umbralmarket.com/forever
 
