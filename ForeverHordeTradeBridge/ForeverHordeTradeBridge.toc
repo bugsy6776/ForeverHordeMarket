@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: Forever Horde Trade Bridge
+## Notes: Records your Auction House receipts for Forever Horde Market.
+## Author: Codex
+## Version: 1.0.0
+## SavedVariables: ForeverHordeTradeBridgeDB
+TradeBridge.lua
