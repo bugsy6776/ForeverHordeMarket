@@ -5,7 +5,7 @@ from tkinter import ttk, simpledialog, messagebox, filedialog
 from profiteer_scan import find_saved_variables, read_saved_scan
 
 API='https://umbralmarket.com/api/forever/v1'; HOME='https://umbralmarket.com/forever'
-VERSION='1.0.13'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
+VERSION='1.0.14'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
 APPDIR=os.path.join(os.environ.get('LOCALAPPDATA',os.path.expanduser('~')),'ForeverHordeMarket')
 STORE=os.path.join(APPDIR,'history.json'); USERSTORE=os.path.join(APPDIR,'portfolio.json')
 APP_ICON=os.path.join(getattr(sys,'_MEIPASS',os.path.dirname(os.path.abspath(__file__))),'ForeverHordeMarket.ico')
@@ -165,7 +165,7 @@ class Market(tk.Tk):
         self.table.configure(displaycolumns=tuple(c for c in cols if self.column_visibility.get(c,True)))
         ttk.Style(self).configure('Treeview',rowheight=29 if self.table_density=='Compact' else 39)
         self.table.tag_configure('buy',foreground='#70e1c2'); self.table.tag_configure('sell',foreground='#f5c66d'); self.table.tag_configure('watch',foreground='#b9c6d7'); self.table.tag_configure('loss',foreground='#ff8c92')
-        self.table.pack(side='left',fill='both',expand=True); scroll=ttk.Scrollbar(grid,orient='vertical',command=self.table.yview); scroll.pack(side='right',fill='y'); xscroll=ttk.Scrollbar(grid,orient='horizontal',command=self.table.xview); xscroll.pack(side='bottom',fill='x'); self.table.configure(yscrollcommand=scroll.set,xscrollcommand=xscroll.set); self.table.bind('<Double-1>',self.open_item); self.table.bind('<<TreeviewSelect>>',self.update_selection)
+        scroll=ttk.Scrollbar(grid,orient='vertical',command=self.table.yview); scroll.pack(side='right',fill='y'); xscroll=ttk.Scrollbar(grid,orient='horizontal',command=self.table.xview); xscroll.pack(side='bottom',fill='x'); self.table.pack(side='left',fill='both',expand=True); self.table.configure(yscrollcommand=scroll.set,xscrollcommand=xscroll.set); self.table.bind('<Double-1>',self.open_item); self.table.bind('<<TreeviewSelect>>',self.update_selection)
         self.table.bind('<Button-3>',self.item_context_menu)
         self.empty_state=tk.Frame(grid,bg='#0d1725'); self.empty_title=tk.Label(self.empty_state,text='Waiting for a market snapshot…',bg='#0d1725',fg='#e9eff8',font=('Segoe UI Semibold',15)); self.empty_title.pack(pady=(28,5)); self.empty_note=tk.Label(self.empty_state,text='Market items will appear here when data is ready.',bg='#0d1725',fg='#90a3bc',font=('Segoe UI',9)); self.empty_note.pack(); ttk.Button(self.empty_state,text='Clear filters',command=self.clear_filters).pack(pady=(14,28)); self.empty_state.place_forget()
         foot=ttk.Frame(content); foot.pack(fill='x'); ttk.Label(foot,text='Estimated market signals · verify prices in game before trading',style='Muted.TLabel').pack(side='left'); self.source_link=ttk.Label(foot,text='Data by Umbral Market',style='Muted.TLabel',cursor='hand2'); self.source_link.pack(side='right'); self.source_link.bind('<Button-1>',lambda e:webbrowser.open(HOME))
@@ -197,21 +197,21 @@ class Market(tk.Tk):
         for mode,button in getattr(self,'nav_buttons',{}).items(): button.configure(style='NavActive.TButton' if mode==self.mode.get() else 'Nav.TButton')
         if hasattr(self,'page_heading'): self.page_heading.config(text=self.mode.get())
     def build_details_panel(self,parent):
-        panel=ttk.Frame(parent,style='Card.TFrame',padding=(15,15)); panel.pack(side='right',fill='y',padx=(12,0)); panel.configure(width=294); panel.pack_propagate(False)
+        panel=ttk.Frame(parent,style='Card.TFrame',padding=(14,9)); panel.pack(side='right',fill='y',padx=(12,0)); panel.configure(width=294); panel.pack_propagate(False)
         ttk.Label(panel,text='ITEM OPPORTUNITY',style='CardLabel.TLabel').pack(anchor='w')
-        self.detail_title=ttk.Label(panel,text='Select an item',style='PanelTitle.TLabel',wraplength=255,justify='left'); self.detail_title.pack(anchor='w',pady=(8,3))
+        self.detail_title=ttk.Label(panel,text='Select an item',style='PanelTitle.TLabel',wraplength=255,justify='left'); self.detail_title.pack(anchor='w',pady=(5,2))
         self.detail_meta=ttk.Label(panel,text='Choose a row to see its market context.',style='Muted.TLabel',wraplength=255,justify='left'); self.detail_meta.pack(anchor='w')
-        self.detail_signal=ttk.Label(panel,text='NO ITEM SELECTED',style='CardLabel.TLabel'); self.detail_signal.pack(anchor='w',pady=(12,10))
-        ttk.Separator(panel).pack(fill='x',pady=(0,9))
+        self.detail_signal=ttk.Label(panel,text='NO ITEM SELECTED',style='CardLabel.TLabel'); self.detail_signal.pack(anchor='w',pady=(8,5))
+        ttk.Separator(panel).pack(fill='x',pady=(0,5))
         self.detail_values={}
-        for key,label in [('target','Buy at or below'),('buy','Lowest buyout'),('expected','Expected sale'),('profit','Net per item'),('listings','Listed quantity'),('demand','Demand'),('confidence','Confidence'),('fees','Fee allowance')]:
-            row=ttk.Frame(panel,style='Card.TFrame'); row.pack(fill='x',pady=3)
+        for key,label in [('target','Buy at or below'),('buy','Lowest buyout'),('expected','Expected sale'),('profit','Net per item'),('demand','Demand / listings'),('fees','Fee allowance')]:
+            row=ttk.Frame(panel,style='Card.TFrame'); row.pack(fill='x',pady=1)
             ttk.Label(row,text=label,style='DetailKey.TLabel').pack(side='left')
             value=ttk.Label(row,text='—',style='DetailValue.TLabel',wraplength=165,justify='right'); value.pack(side='right'); self.detail_values[key]=value
-        ttk.Separator(panel).pack(fill='x',pady=(9,10))
+        ttk.Separator(panel).pack(fill='x',pady=(5,6))
         self.detail_note=ttk.Label(panel,text='Select a market item to see its recommendation and freshness.',style='Muted.TLabel',wraplength=255,justify='left'); self.detail_note.pack(anchor='w',fill='x')
-        self.detail_freshness=ttk.Label(panel,text='',style='Muted.TLabel',wraplength=255); self.detail_freshness.pack(anchor='w',pady=(8,10))
-        self.watch_button=ttk.Button(panel,text='☆  Watch at target',command=self.watch_dialog,state='disabled'); self.watch_button.pack(fill='x',pady=(2,5))
+        self.detail_freshness=ttk.Label(panel,text='',style='Muted.TLabel',wraplength=255); self.detail_freshness.pack(anchor='w',pady=(3,4))
+        self.watch_button=ttk.Button(panel,text='☆  Watch at target',command=self.watch_dialog,state='disabled'); self.watch_button.pack(fill='x',pady=(1,4))
         row=ttk.Frame(panel,style='Card.TFrame'); row.pack(fill='x',pady=(0,5))
         self.trade_button=ttk.Button(row,text='Record trade',command=self.trade_dialog,state='disabled'); self.trade_button.pack(side='left',fill='x',expand=True,padx=(0,4))
         self.stock_button=ttk.Button(row,text='Track stock',command=self.sell_dialog,state='disabled'); self.stock_button.pack(side='left',fill='x',expand=True,padx=(4,0))
@@ -256,15 +256,16 @@ class Market(tk.Tk):
         signal_color='#70e1c2' if p['signal'].startswith('BUY') else ('#f5c66d' if p['signal'].startswith('SELL') else '#b9c6d7')
         self.detail_signal.config(text=p['signal'],foreground=signal_color)
         fee=f"{float(settings.get('ah_cut_pct',5)):g}% AH cut + {float(settings.get('deposit_gold',0)):g}g deposit"
-        demand=f"{p['demand']} · {p['sold']:,.1f}/day" if p['sold'] else p['demand']
-        values={'target':money(round(p['target'])),'buy':money(round(p['buy'])),'expected':money(round(p['expected'])),'profit':money(round(p['profit'])),'listings':f"{int(x.get('qty') or 0):,}",'demand':demand,'confidence':p['confidence'],'fees':fee}
+        listed=f"{int(x.get('qty') or 0):,} listed"
+        demand=f"{p['demand']} · {p['sold']:,.1f}/day · {listed}" if p['sold'] else f"{p['demand']} · {listed}"
+        values={'target':money(round(p['target'])),'buy':money(round(p['buy'])),'expected':money(round(p['expected'])),'profit':money(round(p['profit'])),'demand':demand,'confidence':p['confidence'],'fees':fee}
         for key,value in values.items():self.detail_values[key].config(text=value)
-        if p['confidence']=='Low': note='Signal has limited or stale support. Verify current prices and keep any test position small.'
-        elif p['signal'].startswith('BUY'): note='Current price is at or below your target. Check the sale estimate and demand before committing gold.'
-        elif p['signal'].startswith('SELL'): note='Your market or stock data points to a possible exit. Review the listing and your actual cost basis.'
-        elif p['demand'] in ('Slow','Unknown'): note='Demand is weak or unavailable. Slow sales can tie up gold even when the listed margin looks attractive.'
-        else: note='Wait for a better entry price or add this item to your watchlist for an alert.'
-        self.detail_note.config(text=note)
+        if p['confidence']=='Low': note='Limited or stale data. Verify prices and keep any test position small.'
+        elif p['signal'].startswith('BUY'): note='At or below your target. Verify sale comparables and demand before buying.'
+        elif p['signal'].startswith('SELL'): note='Possible exit. Check your actual cost basis and current listings.'
+        elif p['demand'] in ('Slow','Unknown'): note='Weak or unknown demand can tie up gold despite an apparent margin.'
+        else: note='Wait for target price or set a watch alert.'
+        self.detail_note.config(text=f'{note} Confidence: {p["confidence"]}.')
         if p['age']>10**11: freshness='Data age unavailable'
         elif p['age']<60:freshness='Data updated less than a minute ago'
         elif p['age']<3600:freshness=f"Data updated {int(p['age']//60)} min ago"
