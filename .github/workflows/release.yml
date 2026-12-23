@@ -1,0 +1,20 @@
+name: Publish Windows release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out tagged version
+        uses: actions/checkout@v4
+      - name: Publish release and Windows app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" ForeverHordeMarket.exe --title "Forever Horde Market ${GITHUB_REF_NAME}" --generate-notes --verify-tag
