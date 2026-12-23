@@ -5,7 +5,7 @@ from tkinter import ttk, simpledialog, messagebox, filedialog
 from profiteer_scan import find_saved_variables, read_saved_scan
 
 API='https://umbralmarket.com/api/forever/v1'; HOME='https://umbralmarket.com/forever'
-VERSION='1.0.10'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
+VERSION='1.0.11'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
 APPDIR=os.path.join(os.environ.get('LOCALAPPDATA',os.path.expanduser('~')),'ForeverHordeMarket')
 STORE=os.path.join(APPDIR,'history.json'); USERSTORE=os.path.join(APPDIR,'portfolio.json')
 APP_ICON=os.path.join(getattr(sys,'_MEIPASS',os.path.dirname(os.path.abspath(__file__))),'ForeverHordeMarket.ico')
@@ -533,16 +533,21 @@ class Market(tk.Tk):
         if not x:return
         d=tk.Toplevel(self);d.title('Record a trade');d.configure(bg='#0b1220');d.resizable(False,False)
         ttk.Label(d,text='Record a trade',style='Title.TLabel').pack(anchor='w',padx=18,pady=(16,4));ttk.Label(d,text=self.item_name(x),style='Muted.TLabel').pack(anchor='w',padx=18)
-        f=ttk.Frame(d,padding=18);f.pack(); side=tk.StringVar(value='Buy'); qty=tk.StringVar(value='1'); price=tk.StringVar(value=f"{float(x.get('minp') or 0)/10000:.4f}")
+        f=ttk.Frame(d,padding=18);f.pack(); side=tk.StringVar(value='Buy'); qty=tk.StringVar(value='1')
+        initial_price=max(0,int(round(float(x.get('minp') or 0)))); gold=tk.StringVar(value=str(initial_price//10000)); silver=tk.StringVar(value=str(initial_price//100%100)); copper=tk.StringVar(value=str(initial_price%100))
         ttk.Label(f,text='Action').grid(row=0,column=0,sticky='w',pady=5);ttk.Combobox(f,textvariable=side,values=['Buy','Sell'],state='readonly',width=15).grid(row=0,column=1,padx=10)
         ttk.Label(f,text='Quantity').grid(row=1,column=0,sticky='w',pady=5);ttk.Entry(f,textvariable=qty).grid(row=1,column=1,padx=10)
-        ttk.Label(f,text='Price per item (gold)').grid(row=2,column=0,sticky='w',pady=5);ttk.Entry(f,textvariable=price).grid(row=2,column=1,padx=10)
+        ttk.Label(f,text='Price per item').grid(row=2,column=0,sticky='w',pady=5)
+        ttk.Entry(f,textvariable=gold,width=8).grid(row=2,column=1,padx=(10,2));ttk.Label(f,text='g').grid(row=2,column=2,sticky='w')
+        ttk.Entry(f,textvariable=silver,width=4).grid(row=2,column=3,padx=(5,2));ttk.Label(f,text='s').grid(row=2,column=4,sticky='w')
+        ttk.Entry(f,textvariable=copper,width=4).grid(row=2,column=5,padx=(5,2));ttk.Label(f,text='c').grid(row=2,column=6,sticky='w')
         def add():
-            try:q=int(qty.get());p=float(price.get())*10000
-            except ValueError:return messagebox.showerror('Check values','Enter a whole quantity and numeric gold price.')
-            if q<=0 or not math.isfinite(p) or p<0:return messagebox.showerror('Check values','Quantity and price must be valid numbers; quantity must be positive.')
+            try:q=int(qty.get());g=int(gold.get());s=int(silver.get());c=int(copper.get())
+            except ValueError:return messagebox.showerror('Check values','Enter whole numbers for quantity, gold, silver, and copper.',parent=d)
+            if q<=0 or g<0 or not 0<=s<100 or not 0<=c<100:return messagebox.showerror('Check values','Quantity must be positive, gold cannot be negative, and silver/copper must be from 0 to 99.',parent=d)
+            p=g*10000+s*100+c
             self.user['ledger'].append({'t':int(time.time()),'id':str(x['id']),'name':self.item_name(x),'side':side.get(),'qty':q,'unit':p,'source':'Manual'});self.save_user();d.destroy();self.render();self.show_trades()
-        ttk.Button(f,text='Save trade',style='Accent.TButton',command=add).grid(row=3,column=0,columnspan=2,pady=10,sticky='ew')
+        ttk.Button(f,text='Save trade',style='Accent.TButton',command=add).grid(row=3,column=0,columnspan=7,pady=10,sticky='ew')
     def show_trades(self):
         d=tk.Toplevel(self);d.title('Trade history & results');d.geometry('920x520');d.configure(bg='#0b1220');profit,matched=self.realized_profit()
         ttk.Label(d,text='Trade history & results',style='Title.TLabel').pack(anchor='w',padx=18,pady=(16,4));ttk.Label(d,text=f"Realized P/L on matched buy/sell quantities: {money(round(profit))} · {matched:,} units matched · receipt imports are marked WoW receipt",style='Muted.TLabel').pack(anchor='w',padx=18,pady=(0,12))
