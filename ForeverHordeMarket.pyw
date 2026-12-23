@@ -5,7 +5,7 @@ from tkinter import ttk, simpledialog, messagebox, filedialog
 from profiteer_scan import find_saved_variables, read_saved_scan
 
 API='https://umbralmarket.com/api/forever/v1'; HOME='https://umbralmarket.com/forever'
-VERSION='1.0.14'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
+VERSION='1.0.15'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
 APPDIR=os.path.join(os.environ.get('LOCALAPPDATA',os.path.expanduser('~')),'ForeverHordeMarket')
 STORE=os.path.join(APPDIR,'history.json'); USERSTORE=os.path.join(APPDIR,'portfolio.json')
 APP_ICON=os.path.join(getattr(sys,'_MEIPASS',os.path.dirname(os.path.abspath(__file__))),'ForeverHordeMarket.ico')
@@ -74,6 +74,11 @@ class Market(tk.Tk):
         s.configure('TEntry',fieldbackground='#101b2a',foreground='#edf4fb',insertcolor='white',padding=9,bordercolor='#26384e')
         s.configure('TCombobox',background='#182638',fieldbackground='#101b2a',foreground='#edf4fb',padding=8,bordercolor='#26384e',lightcolor='#26384e',darkcolor='#26384e',arrowcolor='#75e5c8')
         s.map('TCombobox',background=[('active','#253a51'),('readonly','#182638')],fieldbackground=[('readonly','#101b2a'),('focus','#132538')],foreground=[('readonly','#edf4fb'),('disabled','#7c8ea3')],arrowcolor=[('disabled','#708398')],selectbackground=[('readonly','#174941')],selectforeground=[('readonly','#ffffff')])
+        scrollbar_base={'troughcolor':'#0b1421','background':'#1b4842','bordercolor':'#0b1421','lightcolor':'#1b4842','darkcolor':'#102d2d','arrowcolor':'#8fa4bc','arrowsize':8,'relief':'flat'}
+        for orientation,width in [('Vertical',11),('Horizontal',10)]:
+            style_name=f'Market.{orientation}.TScrollbar'
+            s.configure(style_name,**scrollbar_base,width=width)
+            s.map(style_name,background=[('pressed','#33d3ae'),('active','#34756b')],arrowcolor=[('active','#75e5c8')],bordercolor=[('active','#0b1421')])
         # Tk renders the dropdown choices as a Listbox inside the themed widget.
         # Style that popup separately so it does not fall back to Windows white.
         for option,value in [('Background','#101b2a'),('Foreground','#edf4fb'),('selectBackground','#174941'),('selectForeground','#ffffff'),('highlightColor','#33d3ae'),('highlightBackground','#26384e')]:
@@ -165,7 +170,7 @@ class Market(tk.Tk):
         self.table.configure(displaycolumns=tuple(c for c in cols if self.column_visibility.get(c,True)))
         ttk.Style(self).configure('Treeview',rowheight=29 if self.table_density=='Compact' else 39)
         self.table.tag_configure('buy',foreground='#70e1c2'); self.table.tag_configure('sell',foreground='#f5c66d'); self.table.tag_configure('watch',foreground='#b9c6d7'); self.table.tag_configure('loss',foreground='#ff8c92')
-        scroll=ttk.Scrollbar(grid,orient='vertical',command=self.table.yview); scroll.pack(side='right',fill='y'); xscroll=ttk.Scrollbar(grid,orient='horizontal',command=self.table.xview); xscroll.pack(side='bottom',fill='x'); self.table.pack(side='left',fill='both',expand=True); self.table.configure(yscrollcommand=scroll.set,xscrollcommand=xscroll.set); self.table.bind('<Double-1>',self.open_item); self.table.bind('<<TreeviewSelect>>',self.update_selection)
+        scroll=ttk.Scrollbar(grid,orient='vertical',style='Market.Vertical.TScrollbar',command=self.table.yview); scroll.pack(side='right',fill='y'); xscroll=ttk.Scrollbar(grid,orient='horizontal',style='Market.Horizontal.TScrollbar',command=self.table.xview); xscroll.pack(side='bottom',fill='x'); self.table.pack(side='left',fill='both',expand=True); self.table.configure(yscrollcommand=scroll.set,xscrollcommand=xscroll.set); self.table.bind('<Double-1>',self.open_item); self.table.bind('<<TreeviewSelect>>',self.update_selection)
         self.table.bind('<Button-3>',self.item_context_menu)
         self.empty_state=tk.Frame(grid,bg='#0d1725'); self.empty_title=tk.Label(self.empty_state,text='Waiting for a market snapshot…',bg='#0d1725',fg='#e9eff8',font=('Segoe UI Semibold',15)); self.empty_title.pack(pady=(28,5)); self.empty_note=tk.Label(self.empty_state,text='Market items will appear here when data is ready.',bg='#0d1725',fg='#90a3bc',font=('Segoe UI',9)); self.empty_note.pack(); ttk.Button(self.empty_state,text='Clear filters',command=self.clear_filters).pack(pady=(14,28)); self.empty_state.place_forget()
         foot=ttk.Frame(content); foot.pack(fill='x'); ttk.Label(foot,text='Estimated market signals · verify prices in game before trading',style='Muted.TLabel').pack(side='left'); self.source_link=ttk.Label(foot,text='Data by Umbral Market',style='Muted.TLabel',cursor='hand2'); self.source_link.pack(side='right'); self.source_link.bind('<Button-1>',lambda e:webbrowser.open(HOME))
