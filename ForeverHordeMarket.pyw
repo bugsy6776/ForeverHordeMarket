@@ -5,7 +5,7 @@ from tkinter import ttk, simpledialog, messagebox, filedialog
 from profiteer_scan import find_saved_variables, read_saved_scan
 
 API='https://umbralmarket.com/api/forever/v1'; HOME='https://umbralmarket.com/forever'
-VERSION='1.0.12'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
+VERSION='1.0.13'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
 APPDIR=os.path.join(os.environ.get('LOCALAPPDATA',os.path.expanduser('~')),'ForeverHordeMarket')
 STORE=os.path.join(APPDIR,'history.json'); USERSTORE=os.path.join(APPDIR,'portfolio.json')
 APP_ICON=os.path.join(getattr(sys,'_MEIPASS',os.path.dirname(os.path.abspath(__file__))),'ForeverHordeMarket.ico')
@@ -156,6 +156,7 @@ class Market(tk.Tk):
             var=tk.BooleanVar(value=self.column_visibility[key]); self.column_vars[key]=var; columns_menu.add_checkbutton(label=label,variable=var,command=self.update_visible_columns)
         columns_button.configure(menu=columns_menu)
         market_area=ttk.Frame(content); market_area.pack(fill='both',expand=True,pady=(0,9))
+        self.build_details_panel(market_area)
         table_shell=ttk.Frame(market_area,style='Card.TFrame',padding=1); table_shell.pack(side='left',fill='both',expand=True)
         grid=ttk.Frame(table_shell,style='Card.TFrame'); grid.pack(fill='both',expand=True,padx=1,pady=1)
         cols=('name','category','type','buy','target','expected','margin','qty','demand','confidence','trend','signal'); self.table=ttk.Treeview(grid,columns=cols,show='headings')
@@ -167,7 +168,6 @@ class Market(tk.Tk):
         self.table.pack(side='left',fill='both',expand=True); scroll=ttk.Scrollbar(grid,orient='vertical',command=self.table.yview); scroll.pack(side='right',fill='y'); xscroll=ttk.Scrollbar(grid,orient='horizontal',command=self.table.xview); xscroll.pack(side='bottom',fill='x'); self.table.configure(yscrollcommand=scroll.set,xscrollcommand=xscroll.set); self.table.bind('<Double-1>',self.open_item); self.table.bind('<<TreeviewSelect>>',self.update_selection)
         self.table.bind('<Button-3>',self.item_context_menu)
         self.empty_state=tk.Frame(grid,bg='#0d1725'); self.empty_title=tk.Label(self.empty_state,text='Waiting for a market snapshot…',bg='#0d1725',fg='#e9eff8',font=('Segoe UI Semibold',15)); self.empty_title.pack(pady=(28,5)); self.empty_note=tk.Label(self.empty_state,text='Market items will appear here when data is ready.',bg='#0d1725',fg='#90a3bc',font=('Segoe UI',9)); self.empty_note.pack(); ttk.Button(self.empty_state,text='Clear filters',command=self.clear_filters).pack(pady=(14,28)); self.empty_state.place_forget()
-        self.build_details_panel(market_area)
         foot=ttk.Frame(content); foot.pack(fill='x'); ttk.Label(foot,text='Estimated market signals · verify prices in game before trading',style='Muted.TLabel').pack(side='left'); self.source_link=ttk.Label(foot,text='Data by Umbral Market',style='Muted.TLabel',cursor='hand2'); self.source_link.pack(side='right'); self.source_link.bind('<Button-1>',lambda e:webbrowser.open(HOME))
         self.toast_label=tk.Label(content,text='',bg='#153b35',fg='#c4ffeb',font=('Segoe UI Semibold',9),padx=14,pady=9)
         self.update_subcategories(); self.bind('<Escape>',lambda _e:self.clear_filters())
