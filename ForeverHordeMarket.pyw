@@ -5,7 +5,7 @@ from tkinter import ttk, simpledialog, messagebox, filedialog
 from profiteer_scan import find_saved_variables, read_saved_scan
 
 API='https://umbralmarket.com/api/forever/v1'; HOME='https://umbralmarket.com/forever'
-VERSION='1.0.9'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
+VERSION='1.0.10'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
 APPDIR=os.path.join(os.environ.get('LOCALAPPDATA',os.path.expanduser('~')),'ForeverHordeMarket')
 STORE=os.path.join(APPDIR,'history.json'); USERSTORE=os.path.join(APPDIR,'portfolio.json')
 APP_ICON=os.path.join(getattr(sys,'_MEIPASS',os.path.dirname(os.path.abspath(__file__))),'ForeverHordeMarket.ico')
@@ -63,7 +63,13 @@ class Market(tk.Tk):
         s.configure('Nav.TButton',background='#111c2b',foreground='#a9bbce',padding=(13,8),font=('Segoe UI Semibold',9),borderwidth=0); s.map('Nav.TButton',background=[('active','#1b2a3c')],foreground=[('active','#f5fbff')])
         s.configure('NavActive.TButton',background='#173a38',foreground='#75e5c8',padding=(13,8),font=('Segoe UI Semibold',9),borderwidth=0); s.map('NavActive.TButton',background=[('active','#1b4842')],foreground=[('active','#a5ffe9')])
         s.configure('Tool.TMenubutton',background='#182638',foreground='#c9d6e6',padding=(13,9),font=('Segoe UI Semibold',9),borderwidth=0); s.map('Tool.TMenubutton',background=[('active','#253a51')],foreground=[('active','#ffffff')])
-        s.configure('TEntry',fieldbackground='#101b2a',foreground='#edf4fb',insertcolor='white',padding=9,bordercolor='#26384e'); s.configure('TCombobox',fieldbackground='#101b2a',foreground='#edf4fb',padding=8)
+        s.configure('TEntry',fieldbackground='#101b2a',foreground='#edf4fb',insertcolor='white',padding=9,bordercolor='#26384e')
+        s.configure('TCombobox',background='#182638',fieldbackground='#101b2a',foreground='#edf4fb',padding=8,bordercolor='#26384e',lightcolor='#26384e',darkcolor='#26384e',arrowcolor='#75e5c8')
+        s.map('TCombobox',background=[('active','#253a51'),('readonly','#182638')],fieldbackground=[('readonly','#101b2a'),('focus','#132538')],foreground=[('readonly','#edf4fb'),('disabled','#7c8ea3')],arrowcolor=[('disabled','#708398')],selectbackground=[('readonly','#174941')],selectforeground=[('readonly','#ffffff')])
+        # Tk renders the dropdown choices as a Listbox inside the themed widget.
+        # Style that popup separately so it does not fall back to Windows white.
+        for option,value in [('Background','#101b2a'),('Foreground','#edf4fb'),('selectBackground','#174941'),('selectForeground','#ffffff'),('highlightColor','#33d3ae'),('highlightBackground','#26384e')]:
+            self.option_add(f'*TCombobox*Listbox*{option}',value)
         s.configure('Treeview',background='#0d1725',fieldbackground='#0d1725',foreground='#dce7f3',rowheight=39,borderwidth=0,font=('Segoe UI',9)); s.configure('Treeview.Heading',background='#152337',foreground='#94aac2',padding=(10,12),font=('Segoe UI Semibold',9),relief='flat'); s.map('Treeview',background=[('selected','#174941')],foreground=[('selected','#ffffff')]); s.map('Treeview.Heading',background=[('active','#1e3048')])
     def ui(self):
         head=ttk.Frame(self,padding=(26,18,26,5)); head.pack(fill='x')
