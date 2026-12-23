@@ -1,8 +1,8 @@
 FOREVER HORDE MARKET
 
 A polished Windows dashboard for WoW: Forever EU PvP Horde auction prices.
-It refreshes hourly, saves price snapshots locally, and shows potential buys,
-elevated-price sell candidates, demand, supply and trends.
+It refreshes public prices hourly, saves price snapshots locally, and can use
+fresh local prices from a completed Forever Profiteer auction-house scan.
 
 RUN THE APP
 Double-click ForeverHordeMarket.exe. No Python install is required.
@@ -25,6 +25,17 @@ WTF\Account\<account>\SavedVariables\ForeverHordeTradeBridge.lua. The app checks
 that file every 15 seconds and imports new receipts without duplicates. It reads
 completed purchases and sales from auction-house mail; it cannot identify a
 purchase/sale until its receipt reaches the mailbox and WoW saves addon data.
+
+FOREVER PROFITEER LOCAL SCANS
+If Forever Profiteer is installed in the normal WoW Forever folder, the app
+automatically reads its account-wide SavedVariables file. To refresh the local
+prices, open the Auction House, click Scan AH in Forever Profiteer, then type
+/reload after the scan completes. WoW writes addon SavedVariables on reload or
+logout; the app checks for the updated file every 15 seconds. Recent complete
+Horde scans replace the online buyout snapshot for items in that scan. If a
+scan is more than 24 hours old, the app falls back to the online snapshot.
+If the game is installed elsewhere, choose More tools > Import Forever
+Profiteer scan file and select ForeverProfiteer.lua.
 
 Signals become more useful as the app collects hourly history. Sales/day is an
 estimate; no signal guarantees that an item will sell. Estimated margins assume

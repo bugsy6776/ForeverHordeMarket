@@ -2,9 +2,10 @@ import json, os, threading, time, urllib.request, urllib.parse, webbrowser, sys,
 from datetime import datetime
 import tkinter as tk
 from tkinter import ttk, simpledialog, messagebox, filedialog
+from profiteer_scan import find_saved_variables, read_saved_scan
 
 API='https://umbralmarket.com/api/forever/v1'; HOME='https://umbralmarket.com/forever'
-VERSION='1.0.7'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
+VERSION='1.0.8'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
 APPDIR=os.path.join(os.environ.get('LOCALAPPDATA',os.path.expanduser('~')),'ForeverHordeMarket')
 STORE=os.path.join(APPDIR,'history.json'); USERSTORE=os.path.join(APPDIR,'portfolio.json')
 APP_ICON=os.path.join(getattr(sys,'_MEIPASS',os.path.dirname(os.path.abspath(__file__))),'ForeverHordeMarket.ico')
@@ -27,8 +28,8 @@ class Market(tk.Tk):
         try: self.user=json.load(open(USERSTORE,encoding='utf8'))
         except Exception: self.user={'watch':{},'inventory':{},'ledger':[],'alerted':{}}
         self.user.setdefault('watch',{}); self.user.setdefault('inventory',{}); self.user.setdefault('ledger',[]); self.user.setdefault('alerted',{}); self.user.setdefault('update_repo',DEFAULT_UPDATE_REPO)
-        self.imported_bridge=set(self.user.get('bridge_seen',[]))
-        self.style(); self.ui(); self.after(300,self.refresh); self.after(3600000,self.auto); self.after(15000,self.poll_bridge)
+        self.imported_bridge=set(self.user.get('bridge_seen',[])); self.api_rows=[]; self.profiteer_prices={}; self.profiteer_last_scan=0; self.profiteer_mtime=0; self.profiteer_loading=False; self.profiteer_path=self.user.get('profiteer_file') or find_saved_variables()
+        self.style(); self.ui(); self.after(300,self.refresh); self.after(3600000,self.auto); self.after(15000,self.poll_bridge); self.after(1800,self.poll_profiteer)
     def style(self):
         s=ttk.Style(self); s.theme_use('clam')
         s.configure('TFrame',background='#080e19'); s.configure('TLabel',background='#080e19',foreground='#e9eff8',font=('Segoe UI',10))
@@ -88,7 +89,7 @@ class Market(tk.Tk):
         self.trade_button=ttk.Button(toolbar,text='↔ Record trade',command=self.trade_dialog,state='disabled'); self.trade_button.pack(side='right',padx=(7,0))
         more=ttk.Menubutton(toolbar,text='More tools  ▾',style='Tool.TMenubutton'); more.pack(side='right')
         tool_menu=tk.Menu(more,tearoff=0,bg='#111c2b',fg='#dce7f3',activebackground='#1b4842',activeforeground='#a5ffe9',font=('Segoe UI',9),borderwidth=0)
-        for label,fn in [('Sell planner',self.sell_dialog),('Trade ledger',self.show_trades),('Flip calculator',self.flip_dialog),('Price history for selected item',self.chart_dialog),('Connect WoW trades',self.connect_bridge)]: tool_menu.add_command(label=label,command=fn)
+        for label,fn in [('Import Forever Profiteer scan file…',self.choose_profiteer_file),('Recheck local scan',lambda:self.poll_profiteer(force=True,schedule=False)),('Sell planner',self.sell_dialog),('Trade ledger',self.show_trades),('Flip calculator',self.flip_dialog),('Price history for selected item',self.chart_dialog),('Connect WoW trades',self.connect_bridge)]: tool_menu.add_command(label=label,command=fn)
         more.configure(menu=tool_menu)
         self.query.trace_add('write',lambda *a:self.render())
         grid=ttk.Frame(self); grid.pack(fill='both',expand=True,padx=26,pady=(0,10))
@@ -129,10 +130,54 @@ class Market(tk.Tk):
                 try:
                     os.makedirs(os.path.dirname(STORE),exist_ok=True); tmp=STORE+'.tmp'; json.dump(self.history,open(tmp,'w',encoding='utf8'),separators=(',',':')); os.replace(tmp,STORE)
                 except OSError: pass
-                self.rows=rows; self.status.set(f"Updated {datetime.now().strftime('%H:%M:%S')} · {len(rows):,} items · EU PvP Horde"); self.busy=False; self.render()
+                self.api_rows=rows; self.apply_profiteer_scan(); self.update_data_status(); self.busy=False; self.render()
                 self.check_alerts()
             self.after(0,done)
         except Exception as e:self.after(0,lambda err=str(e):self.failed(err))
+    def choose_profiteer_file(self):
+        path=filedialog.askopenfilename(title='Choose ForeverProfiteer.lua',filetypes=[('Forever Profiteer saved scan','ForeverProfiteer.lua'),('Lua SavedVariables','*.lua'),('All files','*.*')])
+        if not path:return
+        self.profiteer_path=path; self.profiteer_mtime=0; self.user['profiteer_file']=path; self.save_user(); self.poll_profiteer(force=True,schedule=False)
+    def poll_profiteer(self,force=False,schedule=True):
+        path=self.profiteer_path or find_saved_variables()
+        if path and os.path.isfile(path) and not self.profiteer_loading:
+            try: mtime=os.path.getmtime(path)
+            except OSError: mtime=0
+            if force or mtime>self.profiteer_mtime:
+                self.profiteer_loading=True
+                def worker():
+                    try: prices,stamp=read_saved_scan(path); error=None
+                    except Exception as e: prices,stamp,error={},0,str(e)
+                    def done():
+                        self.profiteer_loading=False
+                        if error:
+                            self.status.set('Could not read the Profiteer scan file · '+error)
+                            return
+                        self.profiteer_path=path; self.profiteer_mtime=mtime; self.profiteer_prices=prices; self.profiteer_last_scan=stamp; self.apply_profiteer_scan(); self.update_data_status(); self.render()
+                    self.after(0,done)
+                threading.Thread(target=worker,daemon=True).start()
+        if schedule:self.after(15000,self.poll_profiteer)
+    def apply_profiteer_scan(self):
+        self.rows=[dict(x) for x in self.api_rows]
+        stamp=int(self.profiteer_last_scan or 0); age=time.time()-stamp if stamp else 10**12
+        self.profiteer_applied=False
+        if not stamp or age<0 or age>86400 or not self.profiteer_prices:return
+        listed={iid:entry for iid,entry in self.profiteer_prices.items() if entry[0]>0 and entry[1]>0 and entry[2]>0}
+        if not listed:return
+        fresh=[]
+        for x in self.rows:
+            entry=listed.get(str(x.get('id')))
+            if entry:
+                x['minp']=entry[0]; x['qty']=entry[1]; x['_profiteer_scan_time']=entry[2]; fresh.append(x)
+        if fresh:
+            self.rows=fresh; self.profiteer_applied=True
+    def update_data_status(self):
+        if not self.api_rows:return
+        if self.profiteer_applied:
+            self.status.set(f"Profiteer local scan · {len(self.rows):,} items · {datetime.fromtimestamp(self.profiteer_last_scan).strftime('%d %b %H:%M')} · EU PvP Horde")
+        elif self.profiteer_last_scan:
+            self.status.set('Online snapshot · Profiteer scan is older than 24 hours; scan in game then /reload · EU PvP Horde')
+        else:self.status.set(f"Updated {datetime.now().strftime('%H:%M:%S')} · {len(self.api_rows):,} online items · EU PvP Horde")
     def failed(self,e): self.busy=False; self.status.set('Could not load market data · check internet and refresh · '+e)
     @staticmethod
     def version_tuple(text):
