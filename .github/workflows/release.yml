@@ -22,7 +22,9 @@ jobs:
         shell: bash
         run: |
           if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
-            gh release view v1.0.5 >/dev/null 2>&1 || gh release create v1.0.5 ForeverHordeMarket.exe --title "Forever Horde Market v1.0.5" --generate-notes --target "${GITHUB_SHA}"
+            VERSION=$(sed -n "s/^VERSION='\\([^']*\\)'.*/\\1/p" ForeverHordeMarket.pyw | head -n 1)
+            TAG="v${VERSION}"
+            gh release view "${TAG}" >/dev/null 2>&1 || gh release create "${TAG}" ForeverHordeMarket.exe --title "Forever Horde Market ${TAG}" --generate-notes --target "${GITHUB_SHA}"
           else
             gh release create "${GITHUB_REF_NAME}" ForeverHordeMarket.exe --title "Forever Horde Market ${GITHUB_REF_NAME}" --generate-notes --verify-tag
           fi

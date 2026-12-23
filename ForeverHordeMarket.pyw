@@ -4,9 +4,10 @@ import tkinter as tk
 from tkinter import ttk, simpledialog, messagebox, filedialog
 
 API='https://umbralmarket.com/api/forever/v1'; HOME='https://umbralmarket.com/forever'
-VERSION='1.0.5'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
+VERSION='1.0.6'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
 APPDIR=os.path.join(os.environ.get('LOCALAPPDATA',os.path.expanduser('~')),'ForeverHordeMarket')
 STORE=os.path.join(APPDIR,'history.json'); USERSTORE=os.path.join(APPDIR,'portfolio.json')
+APP_ICON=os.path.join(getattr(sys,'_MEIPASS',os.path.dirname(os.path.abspath(__file__))),'ForeverHordeMarket.ico')
 
 def money(c):
     if c is None: return '—'
@@ -18,6 +19,8 @@ def get(url):
 class Market(tk.Tk):
     def __init__(self):
         super().__init__(); self.title('Horde Market · Forever Market Desk'); self.geometry('1360x820'); self.minsize(1080,650); self.configure(bg='#080e19')
+        try: self.iconbitmap(APP_ICON)
+        except tk.TclError: pass
         self.rows=[]; self.busy=False; self.mode=tk.StringVar(value='All items'); self.query=tk.StringVar(); self.status=tk.StringVar(value='Connecting to the live EU PvP Horde market…')
         try: self.history=json.load(open(STORE,encoding='utf8'))
         except Exception: self.history={}
