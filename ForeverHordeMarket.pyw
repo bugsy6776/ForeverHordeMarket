@@ -5,7 +5,7 @@ from tkinter import ttk, simpledialog, messagebox, filedialog
 from profiteer_scan import find_saved_variables, read_saved_scan
 
 API='https://umbralmarket.com/api/forever/v1'; HOME='https://umbralmarket.com/forever'
-VERSION='1.0.11'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
+VERSION='1.0.12'; DEFAULT_UPDATE_REPO='bugsy6776/ForeverHordeMarket'
 APPDIR=os.path.join(os.environ.get('LOCALAPPDATA',os.path.expanduser('~')),'ForeverHordeMarket')
 STORE=os.path.join(APPDIR,'history.json'); USERSTORE=os.path.join(APPDIR,'portfolio.json')
 APP_ICON=os.path.join(getattr(sys,'_MEIPASS',os.path.dirname(os.path.abspath(__file__))),'ForeverHordeMarket.ico')
@@ -41,7 +41,7 @@ class Market(tk.Tk):
         super().__init__(); self.title('Horde Market · Forever Market Desk'); self.geometry('1530x900'); self.minsize(1120,700); self.configure(bg='#080e19')
         try: self.iconbitmap(APP_ICON)
         except tk.TclError: pass
-        self.rows=[]; self.busy=False; self.mode=tk.StringVar(value='Overview'); self.query=tk.StringVar(); self.category=tk.StringVar(value='All categories'); self.subcategory=tk.StringVar(value='All types'); self.demand_filter=tk.StringVar(value='Any demand'); self.status=tk.StringVar(value='Connecting to the live EU PvP Horde market…')
+        self.rows=[]; self.busy=False; self.mode=tk.StringVar(value='Overview'); self.query=tk.StringVar(); self.category=tk.StringVar(value='All categories'); self.subcategory=tk.StringVar(value='All types'); self.demand_filter=tk.StringVar(value='Any demand'); self.status=tk.StringVar(value='Connecting to the live EU PvP Horde market…'); self.toast_after=None
         try: self.history=json.load(open(STORE,encoding='utf8'))
         except Exception: self.history={}
         try: self.user=json.load(open(USERSTORE,encoding='utf8'))
@@ -50,6 +50,11 @@ class Market(tk.Tk):
         self.user.setdefault('settings',{})
         defaults={'budget_gold':0.0,'item_cap_gold':0.0,'ah_cut_pct':5.0,'deposit_gold':0.0,'target_roi_pct':20.0}
         for key,value in defaults.items(): self.user['settings'].setdefault(key,value)
+        saved_columns=self.user.get('visible_columns')
+        if not isinstance(saved_columns,dict):saved_columns={}
+        self.column_visibility={c:bool(saved_columns.get(c,True)) for c in ('name','category','type','buy','target','expected','margin','qty','demand','confidence','trend','signal')}
+        if not any(self.column_visibility.values()):self.column_visibility['name']=True
+        self.table_density=self.user.get('table_density','Comfortable') if self.user.get('table_density') in ('Comfortable','Compact') else 'Comfortable'
         self.imported_bridge=set(self.user.get('bridge_seen',[])); self.api_rows=[]; self.profiteer_prices={}; self.profiteer_last_scan=0; self.profiteer_mtime=0; self.profiteer_loading=False; self.profiteer_path=self.user.get('profiteer_file') or find_saved_variables()
         self.style(); self.ui(); self.after(300,self.refresh); self.after(3600000,self.auto); self.after(15000,self.poll_bridge); self.after(1800,self.poll_profiteer)
     def style(self):
@@ -62,6 +67,9 @@ class Market(tk.Tk):
         s.configure('Accent.TButton',background='#33d3ae',foreground='#07161a',padding=(17,10),font=('Segoe UI Semibold',10)); s.map('Accent.TButton',background=[('active','#77edd0')])
         s.configure('Nav.TButton',background='#111c2b',foreground='#a9bbce',padding=(13,8),font=('Segoe UI Semibold',9),borderwidth=0); s.map('Nav.TButton',background=[('active','#1b2a3c')],foreground=[('active','#f5fbff')])
         s.configure('NavActive.TButton',background='#173a38',foreground='#75e5c8',padding=(13,8),font=('Segoe UI Semibold',9),borderwidth=0); s.map('NavActive.TButton',background=[('active','#1b4842')],foreground=[('active','#a5ffe9')])
+        s.configure('Sidebar.TFrame',background='#0b1421'); s.configure('SidebarBrand.TLabel',background='#0b1421',foreground='#f1f7fd',font=('Segoe UI Semibold',12)); s.configure('SidebarMuted.TLabel',background='#0b1421',foreground='#7890a8',font=('Segoe UI',8))
+        s.configure('PanelTitle.TLabel',background='#111c2b',foreground='#f4f8fc',font=('Segoe UI Semibold',13)); s.configure('DetailKey.TLabel',background='#111c2b',foreground='#8fa4bc',font=('Segoe UI',9)); s.configure('DetailValue.TLabel',background='#111c2b',foreground='#e5eef8',font=('Segoe UI Semibold',9))
+        s.configure('Status.TFrame',background='#101b2a'); s.configure('Status.TLabel',background='#101b2a',foreground='#a9bbce',font=('Segoe UI',9)); s.configure('Toolbar.TLabel',background='#080e19',foreground='#90a3bc',font=('Segoe UI',9)); s.configure('Toast.TLabel',background='#153b35',foreground='#c4ffeb',padding=(14,9),font=('Segoe UI Semibold',9))
         s.configure('Tool.TMenubutton',background='#182638',foreground='#c9d6e6',padding=(13,9),font=('Segoe UI Semibold',9),borderwidth=0); s.map('Tool.TMenubutton',background=[('active','#253a51')],foreground=[('active','#ffffff')])
         s.configure('TEntry',fieldbackground='#101b2a',foreground='#edf4fb',insertcolor='white',padding=9,bordercolor='#26384e')
         s.configure('TCombobox',background='#182638',fieldbackground='#101b2a',foreground='#edf4fb',padding=8,bordercolor='#26384e',lightcolor='#26384e',darkcolor='#26384e',arrowcolor='#75e5c8')
@@ -72,26 +80,46 @@ class Market(tk.Tk):
             self.option_add(f'*TCombobox*Listbox*{option}',value)
         s.configure('Treeview',background='#0d1725',fieldbackground='#0d1725',foreground='#dce7f3',rowheight=39,borderwidth=0,font=('Segoe UI',9)); s.configure('Treeview.Heading',background='#152337',foreground='#94aac2',padding=(10,12),font=('Segoe UI Semibold',9),relief='flat'); s.map('Treeview',background=[('selected','#174941')],foreground=[('selected','#ffffff')]); s.map('Treeview.Heading',background=[('active','#1e3048')])
     def ui(self):
-        head=ttk.Frame(self,padding=(26,18,26,5)); head.pack(fill='x')
-        left=ttk.Frame(head); left.pack(side='left',fill='x',expand=True)
-        brand=tk.Canvas(left,width=50,height=50,bg='#080e19',highlightthickness=0); brand.pack(side='left',padx=(0,13))
+        shell=ttk.Frame(self); shell.pack(fill='both',expand=True)
+        sidebar=ttk.Frame(shell,style='Sidebar.TFrame',padding=(14,18)); sidebar.pack(side='left',fill='y'); sidebar.configure(width=196); sidebar.pack_propagate(False)
+        brandrow=ttk.Frame(sidebar,style='Sidebar.TFrame'); brandrow.pack(fill='x',pady=(2,20))
+        brand=tk.Canvas(brandrow,width=44,height=44,bg='#0b1421',highlightthickness=0); brand.pack(side='left',padx=(0,10))
         try:
             self.brand_image=tk.PhotoImage(file=os.path.join(getattr(sys,'_MEIPASS',os.path.dirname(os.path.abspath(__file__))),'ForeverHordeMarket-Logo.png')).subsample(21,21)
-            brand.create_image(25,25,image=self.brand_image)
+            brand.create_image(22,22,image=self.brand_image)
         except tk.TclError:
-            brand.create_oval(2,2,48,48,fill='#153b3b',outline='#32d0ad',width=2); brand.create_text(25,25,text='H',fill='#74e8cc',font=('Segoe UI Semibold',21))
-        titlebox=ttk.Frame(left); titlebox.pack(side='left',fill='x')
+            brand.create_oval(2,2,42,42,fill='#153b3b',outline='#32d0ad',width=2); brand.create_text(22,22,text='H',fill='#74e8cc',font=('Segoe UI Semibold',19))
+        brandtext=ttk.Frame(brandrow,style='Sidebar.TFrame'); brandtext.pack(side='left',fill='x',expand=True)
+        ttk.Label(brandtext,text='MARKET DESK',style='SidebarBrand.TLabel').pack(anchor='w')
+        ttk.Label(brandtext,text='FOREVER · EU PVP HORDE',style='SidebarMuted.TLabel').pack(anchor='w',pady=(2,0))
+        ttk.Separator(sidebar).pack(fill='x',pady=(0,16))
+        ttk.Label(sidebar,text='WORKSPACE',style='SidebarMuted.TLabel').pack(anchor='w',padx=7,pady=(0,8))
+        self.nav_buttons={}
+        for label in MARKET_VIEWS:
+            b=ttk.Button(sidebar,text=label,style='Nav.TButton',command=lambda m=label:self.set_mode(m)); b.pack(fill='x',pady=2); self.nav_buttons[label]=b
+        ttk.Frame(sidebar,style='Sidebar.TFrame').pack(fill='both',expand=True)
+        ttk.Separator(sidebar).pack(fill='x',pady=(0,10))
+        ttk.Label(sidebar,text='Targets include fees and ROI\nestimates only · no guaranteed sale',style='SidebarMuted.TLabel',wraplength=155,justify='left').pack(anchor='w',padx=7,pady=(0,8))
+
+        content=ttk.Frame(shell,padding=(24,17,24,12)); content.pack(side='left',fill='both',expand=True)
+        head=ttk.Frame(content); head.pack(fill='x',pady=(0,10))
+        titlebox=ttk.Frame(head); titlebox.pack(side='left',fill='x',expand=True)
         ttk.Label(titlebox,text='FOREVER MARKET  /  EU PVP · HORDE',style='Muted.TLabel').pack(anchor='w')
-        ttk.Label(titlebox,text='Market Desk',style='Title.TLabel').pack(anchor='w',pady=(1,0))
+        self.page_heading=ttk.Label(titlebox,text='Overview',style='Title.TLabel'); self.page_heading.pack(anchor='w',pady=(1,0))
         ttk.Label(titlebox,text='Find a safe entry price. Track demand. Plan your next trade.',style='Muted.TLabel').pack(anchor='w')
         right=ttk.Frame(head); right.pack(side='right',anchor='center')
-        ttk.Label(right,text='v'+VERSION,style='Muted.TLabel').pack(side='right',padx=(12,0))
-        ttk.Button(right,text='Check updates',command=self.check_updates).pack(side='right',padx=(8,0))
-        ttk.Button(right,text='↻  Refresh market',style='Accent.TButton',command=self.refresh).pack(side='right')
-        st=ttk.Frame(self,padding=(29,7,29,13)); st.pack(fill='x')
-        ttk.Label(st,text='●',foreground='#32d3ae').pack(side='left')
-        ttk.Label(st,textvariable=self.status,style='Muted.TLabel').pack(side='left',padx=7)
-        cards=ttk.Frame(self,padding=(26,0,26,13)); cards.pack(fill='x'); self.cards={}; self.card_buttons={}
+        ttk.Label(right,text='v'+VERSION,style='Muted.TLabel').pack(side='right',padx=(10,0))
+        ttk.Button(right,text='Check updates',command=self.check_updates).pack(side='right',padx=(7,0))
+        ttk.Button(right,text='↻  Refresh',style='Accent.TButton',command=self.refresh).pack(side='right',padx=(0,7))
+        more=ttk.Menubutton(right,text='Tools  ▾',style='Tool.TMenubutton'); more.pack(side='right',padx=(0,7))
+        tool_menu=tk.Menu(more,tearoff=0,bg='#111c2b',fg='#dce7f3',activebackground='#1b4842',activeforeground='#a5ffe9',font=('Segoe UI',9),borderwidth=0)
+        for label,fn in [('Portfolio, gold budget & targets',self.settings_dialog),('My stock / sell planner',self.show_inventory),('Import Forever Profiteer scan file…',self.choose_profiteer_file),('Recheck local scan',lambda:self.poll_profiteer(force=True,schedule=False)),('Trade history',self.show_trades),('Flip calculator for selected item',self.flip_dialog),('Price history for selected item',self.chart_dialog),('Connect WoW trades',self.connect_bridge)]: tool_menu.add_command(label=label,command=fn)
+        more.configure(menu=tool_menu)
+        statusbar=ttk.Frame(content,style='Status.TFrame',padding=(11,8)); statusbar.pack(fill='x',pady=(0,12))
+        self.status_dot=ttk.Label(statusbar,text='●',background='#101b2a',foreground='#32d3ae',font=('Segoe UI',10)); self.status_dot.pack(side='left')
+        ttk.Label(statusbar,textvariable=self.status,style='Status.TLabel').pack(side='left',padx=(7,0))
+
+        cards=ttk.Frame(content); cards.pack(fill='x',pady=(0,12)); self.cards={}; self.card_buttons={}
         specs=[('items','ITEMS TRACKED','Overview','#48a9ff'),('buys','BUY TARGETS','Buy','#33d3ae'),('watch','WATCHLIST','Watchlist','#b397ff'),('profit','REALIZED NET P/L','Trades','#f2bd62')]
         for k,label,target,color in specs:
             c=ttk.Frame(cards,style='Card.TFrame',padding=(15,12)); c.pack(side='left',fill='x',expand=True,padx=(0,9)); c.configure(cursor='hand2')
@@ -101,42 +129,47 @@ class Market(tk.Tk):
             v=ttk.Label(body,text='—',style='CardValue.TLabel'); v.pack(anchor='w',pady=(3,0)); self.cards[k]=v
             self.card_buttons[k]=c
             for widget in (c,accent,body,*body.winfo_children()): widget.bind('<Button-1>',lambda e,m=target:self.set_mode(m))
-        nav=ttk.Frame(self,padding=(26,0,26,9)); nav.pack(fill='x')
-        ttk.Label(nav,text='WORKSPACE',style='Muted.TLabel').pack(side='left',padx=(2,12))
-        self.nav_buttons={}
-        for label in MARKET_VIEWS:
-            b=ttk.Button(nav,text=label,style='Nav.TButton',command=lambda m=label:self.set_mode(m)); b.pack(side='left',padx=(0,5)); self.nav_buttons[label]=b
         self.update_nav()
-        filters=ttk.Frame(self,padding=(26,0,26,8)); filters.pack(fill='x')
-        ttk.Label(filters,text='SEARCH',style='Muted.TLabel').pack(side='left')
-        self.search_entry=ttk.Entry(filters,textvariable=self.query,width=27); self.search_entry.pack(side='left',padx=(9,7)); self.search_entry.bind('<FocusIn>',self.clear_search_hint); self.search_entry.bind('<FocusOut>',self.restore_search_hint)
-        ttk.Label(filters,text='CATEGORY',style='Muted.TLabel').pack(side='left',padx=(8,6))
-        self.category_box=ttk.Combobox(filters,textvariable=self.category,state='readonly',width=20,values=self.category_options()); self.category_box.pack(side='left',padx=(0,8)); self.category_box.bind('<<ComboboxSelected>>',self.category_changed)
-        ttk.Label(filters,text='TYPE',style='Muted.TLabel').pack(side='left',padx=(4,6))
-        self.type_box=ttk.Combobox(filters,textvariable=self.subcategory,state='readonly',width=22,values=('All types',)); self.type_box.pack(side='left',padx=(0,8)); self.type_box.bind('<<ComboboxSelected>>',lambda _e:self.render())
-        ttk.Label(filters,text='DEMAND',style='Muted.TLabel').pack(side='left',padx=(4,6))
-        ttk.Combobox(filters,textvariable=self.demand_filter,state='readonly',width=13,values=('Any demand','High','Steady','Occasional','Slow','Unknown')).pack(side='left')
-        self.demand_filter.trace_add('write',lambda *_:self.render())
-        ttk.Button(filters,text='Clear filters',command=self.clear_filters).pack(side='left',padx=(9,0))
-        actions=ttk.Frame(self,padding=(26,0,26,11)); actions.pack(fill='x')
-        self.selected_label=ttk.Label(actions,text='Select an item for its buy target and full breakdown',style='Muted.TLabel'); self.selected_label.pack(side='left',fill='x',expand=True,padx=(0,10))
-        self.detail_button=ttk.Button(actions,text='Item details',command=self.item_dialog,state='disabled'); self.detail_button.pack(side='right',padx=(7,0))
-        self.stock_button=ttk.Button(actions,text='Track stock',command=self.sell_dialog,state='disabled'); self.stock_button.pack(side='right',padx=(7,0))
-        self.watch_button=ttk.Button(actions,text='☆ Watch at target',command=self.watch_dialog,state='disabled'); self.watch_button.pack(side='right',padx=(7,0))
-        self.trade_button=ttk.Button(actions,text='↔ Record trade',command=self.trade_dialog,state='disabled'); self.trade_button.pack(side='right',padx=(7,0))
-        more=ttk.Menubutton(actions,text='Tools & settings  ▾',style='Tool.TMenubutton'); more.pack(side='right')
-        tool_menu=tk.Menu(more,tearoff=0,bg='#111c2b',fg='#dce7f3',activebackground='#1b4842',activeforeground='#a5ffe9',font=('Segoe UI',9),borderwidth=0)
-        for label,fn in [('Portfolio, gold budget & targets',self.settings_dialog),('My stock / sell planner',self.show_inventory),('Import Forever Profiteer scan file…',self.choose_profiteer_file),('Recheck local scan',lambda:self.poll_profiteer(force=True,schedule=False)),('Trade history',self.show_trades),('Flip calculator for selected item',self.flip_dialog),('Price history for selected item',self.chart_dialog),('Connect WoW trades',self.connect_bridge)]: tool_menu.add_command(label=label,command=fn)
-        more.configure(menu=tool_menu)
+        filter_card=ttk.Frame(content,style='Card.TFrame',padding=(12,11)); filter_card.pack(fill='x',pady=(0,9))
+        ttk.Label(filter_card,text='SEARCH',style='CardLabel.TLabel').pack(side='left',padx=(2,7))
+        self.search_entry=ttk.Entry(filter_card,textvariable=self.query,width=22); self.search_entry.pack(side='left',fill='x',expand=True,padx=(0,13))
+        ttk.Label(filter_card,text='CATEGORY',style='CardLabel.TLabel').pack(side='left',padx=(0,6))
+        self.category_box=ttk.Combobox(filter_card,textvariable=self.category,state='readonly',width=16,values=self.category_options()); self.category_box.pack(side='left',padx=(0,10)); self.category_box.bind('<<ComboboxSelected>>',self.category_changed)
+        ttk.Label(filter_card,text='TYPE',style='CardLabel.TLabel').pack(side='left',padx=(0,6))
+        self.type_box=ttk.Combobox(filter_card,textvariable=self.subcategory,state='readonly',width=16,values=('All types',)); self.type_box.pack(side='left',padx=(0,10)); self.type_box.bind('<<ComboboxSelected>>',lambda _e:self.render())
+        ttk.Label(filter_card,text='DEMAND',style='CardLabel.TLabel').pack(side='left',padx=(0,6))
+        ttk.Combobox(filter_card,textvariable=self.demand_filter,state='readonly',width=12,values=('Any demand','High','Steady','Occasional','Slow','Unknown')).pack(side='left')
         self.query.trace_add('write',lambda *_:self.render())
-        grid=ttk.Frame(self); grid.pack(fill='both',expand=True,padx=26,pady=(0,10))
+        self.demand_filter.trace_add('write',lambda *_:self.render())
+        filter_actions=ttk.Frame(content); filter_actions.pack(fill='x',pady=(0,7))
+        ttk.Button(filter_actions,text='Clear filters',command=self.clear_filters).pack(side='left')
+        self.result_label=ttk.Label(filter_actions,text='Loading market items…',style='Toolbar.TLabel'); self.result_label.pack(side='left',padx=10)
+        density_button=ttk.Menubutton(filter_actions,text='Rows: '+self.table_density,style='Tool.TMenubutton'); density_button.pack(side='right',padx=(7,0))
+        density_menu=tk.Menu(density_button,tearoff=0,bg='#111c2b',fg='#dce7f3',activebackground='#1b4842',activeforeground='#a5ffe9',font=('Segoe UI',9),borderwidth=0)
+        for density in ('Comfortable','Compact'): density_menu.add_command(label=density,command=lambda value=density:self.set_table_density(value))
+        density_button.configure(menu=density_menu); self.density_button=density_button
+        columns_button=ttk.Menubutton(filter_actions,text='Columns  ▾',style='Tool.TMenubutton'); columns_button.pack(side='right')
+        columns_menu=tk.Menu(columns_button,tearoff=0,bg='#111c2b',fg='#dce7f3',activebackground='#1b4842',activeforeground='#a5ffe9',font=('Segoe UI',9),borderwidth=0)
+        labels=[('name','Item'),('category','Category'),('type','Type'),('buy','Lowest buyout'),('target','Buy target'),('expected','Expected sale'),('margin','Net / unit'),('qty','Listed'),('demand','Demand'),('confidence','Confidence'),('trend','24h trend'),('signal','Signal')]
+        self.column_vars={}
+        for key,label in labels:
+            var=tk.BooleanVar(value=self.column_visibility[key]); self.column_vars[key]=var; columns_menu.add_checkbutton(label=label,variable=var,command=self.update_visible_columns)
+        columns_button.configure(menu=columns_menu)
+        market_area=ttk.Frame(content); market_area.pack(fill='both',expand=True,pady=(0,9))
+        table_shell=ttk.Frame(market_area,style='Card.TFrame',padding=1); table_shell.pack(side='left',fill='both',expand=True)
+        grid=ttk.Frame(table_shell,style='Card.TFrame'); grid.pack(fill='both',expand=True,padx=1,pady=1)
         cols=('name','category','type','buy','target','expected','margin','qty','demand','confidence','trend','signal'); self.table=ttk.Treeview(grid,columns=cols,show='headings')
         labels=['Item','Category','Type','Lowest buyout','Buy target','Expected sale','Net / unit','Listed','Demand estimate','Confidence','24h','Signal']; widths=[220,112,130,105,105,105,95,65,115,95,60,170]
         for c,l,w in zip(cols,labels,widths): self.table.heading(c,text=l,command=lambda col=c:self.sort(col)); self.table.column(c,width=w,anchor='w' if c in ('name','category','type','signal') else 'center')
+        self.table.configure(displaycolumns=tuple(c for c in cols if self.column_visibility.get(c,True)))
+        ttk.Style(self).configure('Treeview',rowheight=29 if self.table_density=='Compact' else 39)
         self.table.tag_configure('buy',foreground='#70e1c2'); self.table.tag_configure('sell',foreground='#f5c66d'); self.table.tag_configure('watch',foreground='#b9c6d7'); self.table.tag_configure('loss',foreground='#ff8c92')
         self.table.pack(side='left',fill='both',expand=True); scroll=ttk.Scrollbar(grid,orient='vertical',command=self.table.yview); scroll.pack(side='right',fill='y'); xscroll=ttk.Scrollbar(grid,orient='horizontal',command=self.table.xview); xscroll.pack(side='bottom',fill='x'); self.table.configure(yscrollcommand=scroll.set,xscrollcommand=xscroll.set); self.table.bind('<Double-1>',self.open_item); self.table.bind('<<TreeviewSelect>>',self.update_selection)
         self.table.bind('<Button-3>',self.item_context_menu)
-        foot=ttk.Frame(self,padding=(26,0,26,12)); foot.pack(fill='x'); ttk.Label(foot,text='Targets include your fee and ROI settings · estimates only · no guaranteed sale',style='Muted.TLabel').pack(side='left'); ttk.Label(foot,text='Data by Umbral Market',style='Muted.TLabel',cursor='hand2').pack(side='right'); foot.winfo_children()[-1].bind('<Button-1>',lambda e:webbrowser.open(HOME))
+        self.empty_state=tk.Frame(grid,bg='#0d1725'); self.empty_title=tk.Label(self.empty_state,text='Waiting for a market snapshot…',bg='#0d1725',fg='#e9eff8',font=('Segoe UI Semibold',15)); self.empty_title.pack(pady=(28,5)); self.empty_note=tk.Label(self.empty_state,text='Market items will appear here when data is ready.',bg='#0d1725',fg='#90a3bc',font=('Segoe UI',9)); self.empty_note.pack(); ttk.Button(self.empty_state,text='Clear filters',command=self.clear_filters).pack(pady=(14,28)); self.empty_state.place_forget()
+        self.build_details_panel(market_area)
+        foot=ttk.Frame(content); foot.pack(fill='x'); ttk.Label(foot,text='Estimated market signals · verify prices in game before trading',style='Muted.TLabel').pack(side='left'); self.source_link=ttk.Label(foot,text='Data by Umbral Market',style='Muted.TLabel',cursor='hand2'); self.source_link.pack(side='right'); self.source_link.bind('<Button-1>',lambda e:webbrowser.open(HOME))
+        self.toast_label=tk.Label(content,text='',bg='#153b35',fg='#c4ffeb',font=('Segoe UI Semibold',9),padx=14,pady=9)
         self.update_subcategories(); self.bind('<Escape>',lambda _e:self.clear_filters())
     def clear_search_hint(self,_event=None): pass
     def restore_search_hint(self,_event=None): pass
@@ -157,14 +190,88 @@ class Market(tk.Tk):
             options.extend(observed)
         self.type_box.configure(values=tuple(dict.fromkeys(options))); self.subcategory.set('All types')
     def set_mode(self,mode):
+        if mode=='Trades':
+            self.show_trades(); return
         self.mode.set(mode); self.update_nav(); self.render()
-        if mode=='Trades':self.show_trades()
     def update_nav(self):
         for mode,button in getattr(self,'nav_buttons',{}).items(): button.configure(style='NavActive.TButton' if mode==self.mode.get() else 'Nav.TButton')
+        if hasattr(self,'page_heading'): self.page_heading.config(text=self.mode.get())
+    def build_details_panel(self,parent):
+        panel=ttk.Frame(parent,style='Card.TFrame',padding=(15,15)); panel.pack(side='right',fill='y',padx=(12,0)); panel.configure(width=294); panel.pack_propagate(False)
+        ttk.Label(panel,text='ITEM OPPORTUNITY',style='CardLabel.TLabel').pack(anchor='w')
+        self.detail_title=ttk.Label(panel,text='Select an item',style='PanelTitle.TLabel',wraplength=255,justify='left'); self.detail_title.pack(anchor='w',pady=(8,3))
+        self.detail_meta=ttk.Label(panel,text='Choose a row to see its market context.',style='Muted.TLabel',wraplength=255,justify='left'); self.detail_meta.pack(anchor='w')
+        self.detail_signal=ttk.Label(panel,text='NO ITEM SELECTED',style='CardLabel.TLabel'); self.detail_signal.pack(anchor='w',pady=(12,10))
+        ttk.Separator(panel).pack(fill='x',pady=(0,9))
+        self.detail_values={}
+        for key,label in [('target','Buy at or below'),('buy','Lowest buyout'),('expected','Expected sale'),('profit','Net per item'),('listings','Listed quantity'),('demand','Demand'),('confidence','Confidence'),('fees','Fee allowance')]:
+            row=ttk.Frame(panel,style='Card.TFrame'); row.pack(fill='x',pady=3)
+            ttk.Label(row,text=label,style='DetailKey.TLabel').pack(side='left')
+            value=ttk.Label(row,text='—',style='DetailValue.TLabel',wraplength=165,justify='right'); value.pack(side='right'); self.detail_values[key]=value
+        ttk.Separator(panel).pack(fill='x',pady=(9,10))
+        self.detail_note=ttk.Label(panel,text='Select a market item to see its recommendation and freshness.',style='Muted.TLabel',wraplength=255,justify='left'); self.detail_note.pack(anchor='w',fill='x')
+        self.detail_freshness=ttk.Label(panel,text='',style='Muted.TLabel',wraplength=255); self.detail_freshness.pack(anchor='w',pady=(8,10))
+        self.watch_button=ttk.Button(panel,text='☆  Watch at target',command=self.watch_dialog,state='disabled'); self.watch_button.pack(fill='x',pady=(2,5))
+        row=ttk.Frame(panel,style='Card.TFrame'); row.pack(fill='x',pady=(0,5))
+        self.trade_button=ttk.Button(row,text='Record trade',command=self.trade_dialog,state='disabled'); self.trade_button.pack(side='left',fill='x',expand=True,padx=(0,4))
+        self.stock_button=ttk.Button(row,text='Track stock',command=self.sell_dialog,state='disabled'); self.stock_button.pack(side='left',fill='x',expand=True,padx=(4,0))
+        row=ttk.Frame(panel,style='Card.TFrame'); row.pack(fill='x')
+        self.detail_button=ttk.Button(row,text='Full breakdown',command=self.item_dialog,state='disabled'); self.detail_button.pack(side='left',fill='x',expand=True,padx=(0,4))
+        self.history_button=ttk.Button(row,text='Price history',command=self.chart_dialog,state='disabled'); self.history_button.pack(side='left',fill='x',expand=True,padx=(4,0))
+    def set_status(self,text,kind='info'):
+        self.status.set(text)
+        colors={'ok':'#32d3ae','loading':'#62b5ff','warning':'#f2bd62','error':'#ff8c92','info':'#32d3ae'}
+        if hasattr(self,'status_dot'): self.status_dot.configure(foreground=colors.get(kind,'#32d3ae'))
+    def show_toast(self,text):
+        if not hasattr(self,'toast_label'):return
+        if self.toast_after:
+            try:self.after_cancel(self.toast_after)
+            except tk.TclError:pass
+        self.toast_label.configure(text=text); self.toast_label.place(relx=1.0,rely=1.0,x=-10,y=-8,anchor='se'); self.toast_label.lift()
+        self.toast_after=self.after(2600,lambda:self.toast_label.place_forget())
+    def update_visible_columns(self):
+        visible=[c for c,var in self.column_vars.items() if var.get()]
+        if not visible:
+            self.column_vars['name'].set(True); visible=['name']
+        self.column_visibility={c:c in visible for c in self.column_vars}
+        self.table.configure(displaycolumns=tuple(c for c in self.table['columns'] if c in visible))
+        self.user['visible_columns']=self.column_visibility.copy(); self.save_user(); self.show_toast(f'{len(visible)} table columns visible')
+    def set_table_density(self,density):
+        self.table_density=density; self.user['table_density']=density; self.save_user()
+        ttk.Style(self).configure('Treeview',rowheight=29 if density=='Compact' else 39)
+        if hasattr(self,'density_button'):self.density_button.configure(text='Rows: '+density)
+        self.show_toast(density+' row spacing selected')
+    def set_empty_state(self,title,note):
+        self.empty_title.configure(text=title); self.empty_note.configure(text=note); self.empty_state.place(relx=0,rely=0,relwidth=1,relheight=1); self.empty_state.lift()
     def update_selection(self,_event=None):
         x=self.selected_item(silent=True)
-        self.selected_label.config(text=(f"{self.item_name(x)} · buy at or below {money(self.pricing(x)['target'])}" if x else 'Select an item for its buy target and full breakdown'))
-        state='normal' if x else 'disabled'; self.watch_button.config(state=state); self.trade_button.config(state=state); self.detail_button.config(state=state); self.stock_button.config(state=state)
+        if not x:
+            self.detail_title.config(text='Select an item'); self.detail_meta.config(text='Choose a row to see its market context.'); self.detail_signal.config(text='NO ITEM SELECTED',foreground='#8fa4bc')
+            for value in self.detail_values.values():value.config(text='—')
+            self.detail_note.config(text='The panel will explain the buy target, estimated return, and main risks for the selected item.'); self.detail_freshness.config(text='')
+            for button in (self.watch_button,self.trade_button,self.stock_button,self.detail_button,self.history_button):button.config(state='disabled')
+            return
+        p=self.pricing(x); settings=self.user['settings']; name=self.item_name(x)
+        self.detail_title.config(text=name); self.detail_meta.config(text=self.category_name(x)+((' · '+self.type_name(x)) if self.type_name(x) else '')+' · item '+str(x.get('id','')))
+        signal_color='#70e1c2' if p['signal'].startswith('BUY') else ('#f5c66d' if p['signal'].startswith('SELL') else '#b9c6d7')
+        self.detail_signal.config(text=p['signal'],foreground=signal_color)
+        fee=f"{float(settings.get('ah_cut_pct',5)):g}% AH cut + {float(settings.get('deposit_gold',0)):g}g deposit"
+        demand=f"{p['demand']} · {p['sold']:,.1f}/day" if p['sold'] else p['demand']
+        values={'target':money(round(p['target'])),'buy':money(round(p['buy'])),'expected':money(round(p['expected'])),'profit':money(round(p['profit'])),'listings':f"{int(x.get('qty') or 0):,}",'demand':demand,'confidence':p['confidence'],'fees':fee}
+        for key,value in values.items():self.detail_values[key].config(text=value)
+        if p['confidence']=='Low': note='Signal has limited or stale support. Verify current prices and keep any test position small.'
+        elif p['signal'].startswith('BUY'): note='Current price is at or below your target. Check the sale estimate and demand before committing gold.'
+        elif p['signal'].startswith('SELL'): note='Your market or stock data points to a possible exit. Review the listing and your actual cost basis.'
+        elif p['demand'] in ('Slow','Unknown'): note='Demand is weak or unavailable. Slow sales can tie up gold even when the listed margin looks attractive.'
+        else: note='Wait for a better entry price or add this item to your watchlist for an alert.'
+        self.detail_note.config(text=note)
+        if p['age']>10**11: freshness='Data age unavailable'
+        elif p['age']<60:freshness='Data updated less than a minute ago'
+        elif p['age']<3600:freshness=f"Data updated {int(p['age']//60)} min ago"
+        else:freshness=f"Data updated {p['age']/3600:.1f} hr ago"
+        source='Forever Profiteer scan' if x.get('_profiteer_scan_time') else 'online market snapshot'
+        self.detail_freshness.config(text=f'{source} · {freshness}')
+        for button in (self.watch_button,self.trade_button,self.stock_button,self.detail_button,self.history_button):button.config(state='normal')
     def item_context_menu(self,event):
         row=self.table.identify_row(event.y)
         if not row:return
@@ -211,7 +318,9 @@ class Market(tk.Tk):
         return next((x for x in self.rows if self.row_iid(x)==iid),None)
     def refresh(self):
         if self.busy:return
-        self.busy=True; self.status.set('Fetching latest auction snapshot…'); threading.Thread(target=self.load,daemon=True).start()
+        self.busy=True; self.set_status('Fetching the latest market snapshot…','loading')
+        if not self.api_rows:self.render()
+        threading.Thread(target=self.load,daemon=True).start()
     def load(self):
         try:
             houses=get(API+'/houses?region=eu'); p=next(x for x in houses['sets'] if x.get('ruleset')=='pvp'); d=get(API+'/items?'+urllib.parse.urlencode({'region':'eu','set':p['set'],'faction':'horde'})); fields=d['fields']; now=int(d.get('ts') or d.get('scanned') or time.time()); rows=[dict(zip(fields,x)) for x in d['rows'] if len(x)==len(fields) and x[fields.index('minp')] is not None]
@@ -240,7 +349,7 @@ class Market(tk.Tk):
                     def done():
                         self.profiteer_loading=False
                         if error:
-                            self.status.set('Could not read the Profiteer scan file · '+error)
+                            self.set_status('Could not read the Profiteer scan file · '+error,'error')
                             return
                         new_scan=bool(stamp and stamp!=self.profiteer_last_scan)
                         self.profiteer_path=path; self.profiteer_mtime=mtime; self.profiteer_prices=prices; self.profiteer_last_scan=stamp; self.apply_profiteer_scan()
@@ -280,11 +389,11 @@ class Market(tk.Tk):
     def update_data_status(self):
         if not self.api_rows:return
         if self.profiteer_applied:
-            self.status.set(f"Profiteer local scan · {len(self.rows):,} items · {datetime.fromtimestamp(self.profiteer_last_scan).strftime('%d %b %H:%M')} · EU PvP Horde")
+            self.set_status(f"Profiteer local scan · {len(self.rows):,} items · {datetime.fromtimestamp(self.profiteer_last_scan).strftime('%d %b %H:%M')} · EU PvP Horde",'ok')
         elif self.profiteer_last_scan:
-            self.status.set('Online snapshot · Profiteer scan is older than 24 hours; scan in game then /reload · EU PvP Horde')
-        else:self.status.set(f"Updated {datetime.now().strftime('%H:%M:%S')} · {len(self.api_rows):,} online items · EU PvP Horde")
-    def failed(self,e): self.busy=False; self.status.set('Could not load market data · check internet and refresh · '+e)
+            self.set_status('Online snapshot · Profiteer scan is older than 24 hours; scan in game then /reload · EU PvP Horde','warning')
+        else:self.set_status(f"Updated {datetime.now().strftime('%H:%M:%S')} · {len(self.api_rows):,} online items · EU PvP Horde",'ok')
+    def failed(self,e): self.busy=False; self.set_status('Could not load market data · check internet and refresh · '+e,'error'); self.render()
     @staticmethod
     def version_tuple(text):
         import re
@@ -419,13 +528,13 @@ class Market(tk.Tk):
             except ValueError:return messagebox.showerror('Check the values','Enter numbers only, using gold for gold values.',parent=d)
             if any(not math.isfinite(value) or value<0 for value in values.values()) or values['ah_cut_pct']>50 or values['target_roi_pct']>500:
                 return messagebox.showerror('Check the limits','Values must be zero or higher. Keep the auction cut at 50% or less and target return at 500% or less.',parent=d)
-            self.user['settings'].update(values); self.save_user(); d.destroy(); self.render(); self.status.set('Budget and buy-target settings saved')
+            self.user['settings'].update(values); self.save_user(); d.destroy(); self.render(); self.set_status('Budget and buy-target settings saved','ok'); self.show_toast('Portfolio targets saved')
         buttons=ttk.Frame(d,padding=(20,0,20,18)); buttons.pack(fill='x'); ttk.Button(buttons,text='Save settings',style='Accent.TButton',command=save).pack(side='right'); ttk.Button(buttons,text='Cancel',command=d.destroy).pack(side='right',padx=(0,8))
         d.transient(self); d.grab_set()
     def connect_bridge(self):
         path=filedialog.askopenfilename(title='Select ForeverHordeTradeBridge.lua in your WoW SavedVariables folder',filetypes=[('WoW SavedVariables','*.lua'),('All files','*.*')])
         if not path:return
-        self.user['bridge_path']=path; self.save_user(); self.import_bridge(); self.status.set('WoW trade bridge connected · automatic imports are checked every 15 seconds')
+        self.user['bridge_path']=path; self.save_user(); self.import_bridge(); self.set_status('WoW trade bridge connected · automatic imports are checked every 15 seconds','ok'); self.show_toast('WoW trade bridge connected')
     def poll_bridge(self):
         if self.user.get('bridge_path'): self.import_bridge()
         self.after(15000,self.poll_bridge)
@@ -447,8 +556,8 @@ class Market(tk.Tk):
                 self.user['ledger'].append({'t':int(t),'id':'','name':name,'side':side,'qty':int(qty),'unit':float(total)/max(1,int(qty)),'source':'WoW receipt'})
                 self.imported_bridge.add(record); found+=1
             if found:
-                self.user['bridge_seen']=list(self.imported_bridge)[-10000:]; self.save_user(); self.status.set(f'Imported {found} confirmed auction receipt(s) from WoW'); self.render()
-        except Exception as e:self.status.set('WoW trade import issue · '+str(e))
+                self.user['bridge_seen']=list(self.imported_bridge)[-10000:]; self.save_user(); self.set_status(f'Imported {found} confirmed auction receipt(s) from WoW','ok'); self.show_toast(f'Imported {found} auction receipt(s)'); self.render()
+        except Exception as e:self.set_status('WoW trade import issue · '+str(e),'error')
     def watch_for(self,x):
         return self.user['watch'].get(self.item_key(x)) or self.user['watch'].get(str(x.get('id')))
     def inventory_for(self,x):
@@ -472,9 +581,9 @@ class Market(tk.Tk):
             try: buy_value=float(buy.get())*10000; sell_value=float(sell.get())*10000
             except ValueError: return messagebox.showerror('Invalid price','Enter prices as numbers in gold.')
             if not math.isfinite(buy_value) or not math.isfinite(sell_value) or buy_value<0 or sell_value<0:return messagebox.showerror('Invalid price','Alert prices must be valid numbers at zero or higher.')
-            self.user['watch'][key]={'id':str(x.get('id')),'name':self.item_name(x),'buy':buy_value,'sell':sell_value,'auto_buy':auto_buy.get()}; self.save_user(); d.destroy(); self.render(); self.status.set('Watch alert saved for '+self.item_name(x))
+            self.user['watch'][key]={'id':str(x.get('id')),'name':self.item_name(x),'buy':buy_value,'sell':sell_value,'auto_buy':auto_buy.get()}; self.save_user(); d.destroy(); self.render(); self.set_status('Watch alert saved for '+self.item_name(x),'ok'); self.show_toast('Watch alert saved')
         def remove():
-            self.user['watch'].pop(key,None); self.user['watch'].pop(str(x.get('id')),None); self.save_user(); d.destroy(); self.render()
+            self.user['watch'].pop(key,None); self.user['watch'].pop(str(x.get('id')),None); self.save_user(); d.destroy(); self.render(); self.show_toast('Watch alert removed')
         buttons=ttk.Frame(form); buttons.grid(row=4,column=0,columnspan=2,sticky='ew',pady=10); ttk.Button(buttons,text='Save alert',style='Accent.TButton',command=save).pack(side='left'); ttk.Button(buttons,text='Remove',command=remove).pack(side='right')
         d.transient(self); d.grab_set()
     def check_alerts(self):
@@ -505,7 +614,7 @@ class Market(tk.Tk):
             key=self.item_key(x)
             if q:self.user['inventory'][key]={'id':str(x.get('id')),'name':self.item_name(x),'qty':q,'cost_each':c}
             else:self.user['inventory'].pop(key,None); self.user['inventory'].pop(str(x.get('id')),None)
-            self.save_user(); d.destroy(); self.render(); self.show_inventory()
+            self.save_user(); d.destroy(); self.render(); self.show_inventory(); self.show_toast('Stock position saved')
         ttk.Button(f,text='Save stock',style='Accent.TButton',command=save).grid(row=2,column=0,columnspan=2,sticky='ew',pady=(12,0)); d.transient(self); d.grab_set()
     def show_inventory(self):
         d=tk.Toplevel(self);d.title('Portfolio · stock & sell planner');d.geometry('1040x550');d.configure(bg='#0b1220')
@@ -546,7 +655,7 @@ class Market(tk.Tk):
             except ValueError:return messagebox.showerror('Check values','Enter whole numbers for quantity, gold, silver, and copper.',parent=d)
             if q<=0 or g<0 or not 0<=s<100 or not 0<=c<100:return messagebox.showerror('Check values','Quantity must be positive, gold cannot be negative, and silver/copper must be from 0 to 99.',parent=d)
             p=g*10000+s*100+c
-            self.user['ledger'].append({'t':int(time.time()),'id':str(x['id']),'name':self.item_name(x),'side':side.get(),'qty':q,'unit':p,'source':'Manual'});self.save_user();d.destroy();self.render();self.show_trades()
+            self.user['ledger'].append({'t':int(time.time()),'id':str(x['id']),'name':self.item_name(x),'side':side.get(),'qty':q,'unit':p,'source':'Manual'});self.save_user();d.destroy();self.render();self.show_toast('Trade saved');self.show_trades()
         ttk.Button(f,text='Save trade',style='Accent.TButton',command=add).grid(row=3,column=0,columnspan=7,pady=10,sticky='ew')
     def show_trades(self):
         d=tk.Toplevel(self);d.title('Trade history & results');d.geometry('920x520');d.configure(bg='#0b1220');profit,matched=self.realized_profit()
@@ -634,8 +743,19 @@ class Market(tk.Tk):
             demand=f"{p['demand']} · {p['sold']:,.1f}/d" if p['sold'] else p['demand']
             self.table.insert('','end',iid=iid,tags=(tag,),values=(self.item_name(x),self.category_name(x),self.type_name(x) or '—',money(p['buy']),money(round(p['target'])),money(round(p['expected'])),money(round(p['profit'])),f"{int(x.get('qty') or 0):,}",demand,p['confidence'],'—' if ch is None else f'{float(ch):+.1f}%',p['signal']))
         if not chosen:
-            text='No items match these filters.' if self.rows else 'Waiting for a market snapshot…'
-            self.table.insert('','end',iid='empty',values=(text,'','','','','','','','','','',''))
+            if mode=='Trades':
+                title='Trade history is open separately'; note='Close the trade history window, then choose another workspace section to return to market items.'
+            elif not self.rows and self.busy:
+                title='Loading the latest market data…'; note='Your item list will appear here as soon as the snapshot is ready.'
+            elif not self.rows:
+                title='No market data available'; note='Check your connection, then use Refresh to try again.'
+            else:
+                title='No items match these filters'; note='Try another category or demand level, or clear filters to see the full market list.'
+            self.set_empty_state(title,note)
+            self.result_label.config(text='0 items shown')
+        else:
+            self.empty_state.place_forget()
+            self.result_label.config(text=f'{len(chosen):,} items · {mode} view')
         self.update_selection()
     def sort(self,col):
         items=[(self.table.set(i,col),i) for i in self.table.get_children('')]; reverse=getattr(self,'rev',{}).get(col,False)
